@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pathbuilder to Leveler</title>
+<meta name="description" content="Convert a Pathbuilder 2e character into PF2e Leveler creation and level-plan files for Foundry VTT.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<style>
+/* Layout: one working column, steps stacked like the pages of a character sheet; side rail only on wide screens */
+:root {
+  --paper: #f3f4f7;
+  --sheet: #ffffff;
+  --ink: #1d2233;
+  --muted: #5d6478;
+  --rule: #d9dce6;
+  --accent: #8e2236;
+  --accent-soft: #f6e7ea;
+  --ok: #2f6b45;
+  --ok-soft: #e4f1e8;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d9;
+  --err: #a1262a;
+  --err-soft: #fbe5e5;
+  --font-display: "Alegreya SC", "Palatino Linotype", Georgia, serif;
+  --font-body: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #14161d; --sheet: #1c1f29; --ink: #e7e9f0; --muted: #a0a6b8; --rule: #323748;
+    --accent: #e0788a; --accent-soft: #3a2027; --ok: #7fc795; --ok-soft: #1d3326;
+    --warn: #e8b85c; --warn-soft: #3a2f17; --err: #f08b8b; --err-soft: #3d1d1f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #14161d; --sheet: #1c1f29; --ink: #e7e9f0; --muted: #a0a6b8; --rule: #323748;
+  --accent: #e0788a; --accent-soft: #3a2027; --ok: #7fc795; --ok-soft: #1d3326;
+  --warn: #e8b85c; --warn-soft: #3a2f17; --err: #f08b8b; --err-soft: #3d1d1f; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+.wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 22px; }
+header { display: grid; gap: 6px; }
+h1, h2 { font-family: var(--font-display); font-weight: 700; text-wrap: balance; margin: 0; letter-spacing: .01em; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); }
+h2 { font-size: 1.3rem; display: flex; align-items: baseline; gap: 10px; }
+h2 .n { font-family: var(--font-mono); font-size: .8rem; color: var(--accent); font-weight: 500; }
+.lede { color: var(--muted); max-width: 64ch; margin: 0; }
+section.step { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 20px 22px; display: grid; gap: 14px; min-width: 0; }
+.label { font-size: .74rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.drop { border: 2px dashed var(--rule); border-radius: 6px; padding: 22px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop p { margin: 0; color: var(--muted); }
+button, .btn {
+  font: 500 .95rem var(--font-body); border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: var(--sheet);
+  padding: 8px 14px; cursor: pointer;
+}
+button.ghost { background: transparent; color: var(--accent); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, input:focus-visible, label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.who { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 18px; }
+.who div { display: grid; gap: 2px; min-width: 0; }
+.who b { font-weight: 500; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: .8rem; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.err { background: var(--err-soft); color: var(--err); }
+.q { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.q:first-of-type { border-top: 0; padding-top: 0; }
+.q h3 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.q p { margin: 0; color: var(--muted); max-width: 66ch; }
+select, input[type="text"] {
+  font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 6px 8px; max-width: 100%;
+}
+.grid-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+.pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; cursor: pointer; min-width: 0; }
+.pick.on { border-color: var(--accent); background: var(--accent-soft); }
+.pick.auto { opacity: .6; cursor: default; }
+.pick small { color: var(--muted); margin-left: auto; font-size: .75rem; }
+.inc { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.inc label { display: grid; gap: 3px; }
+.inc .lvl { font-family: var(--font-mono); font-size: .8rem; color: var(--muted); }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+td.bad { color: var(--err); font-weight: 700; }
+.status { padding: 8px 12px; border-radius: 4px; font-weight: 500; }
+.status.ok { background: var(--ok-soft); color: var(--ok); }
+.status.bad { background: var(--err-soft); color: var(--err); }
+ul.report { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+ul.report li { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: baseline; }
+ul.report li span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.out { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.howto { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; max-width: 70ch; }
+.howto b { font-weight: 700; }
+.btn { display: inline-block; text-decoration: none; }
+textarea { width: 100%; min-height: 140px; font: .78rem var(--font-mono); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 8px; }
+.note { color: var(--muted); font-size: .88rem; margin: 0; }
+.err-box { background: var(--err-soft); color: var(--err); padding: 10px 12px; border-radius: 4px; }
+.lv { display: grid; gap: 8px; padding: 10px 12px; border-left: 3px solid var(--rule); }
+.lv-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.lv-n { font-family: var(--font-mono); font-size: .85rem; color: var(--accent); font-weight: 500; min-width: 4.5em; }
+.slot { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.slot-src { font-weight: 700; min-width: 11em; }
+.slot-what { color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .pick, button { transition: background .12s, border-color .12s; } }
+</style>
+</head><body>
+<div class="wrap">
+  <header>
+    <div class="label">PF2e · Foundry VTT</div>
+    <h1>Pathbuilder to Leveler</h1>
+    <p class="lede">Turn a Pathbuilder 2e export into the two files PF2e Leveler can import: a level-1 character for the creation wizard, and a level plan for everything after. Fill in the few things Pathbuilder doesn't record, then download.</p>
+  </header>
+
+  <section class="step" id="step-load">
+    <h2><span class="n">1</span>Pathbuilder file</h2>
+    <div class="drop" id="drop">
+      <p id="loaded-name">Drop the <b>.json</b> file the Pathbuilder bookmark saved (see the end of the page), or choose it. A plain Pathbuilder JSON works too, without exact skill picks.</p>
+      <div class="out">
+        <input type="file" id="file" accept=".json,application/json" multiple hidden>
+        <button id="choose">Choose file</button>
+      </div>
+    </div>
+    <p class="note" id="index-note">Loading the PF2e compendium list…</p>
+    <div class="err-box" id="load-error" hidden></div>
+  </section>
+
+  <section class="step" id="step-who" hidden>
+    <h2><span class="n">2</span>What Pathbuilder says</h2>
+    <div class="who" id="who"></div>
+    <div class="chips" id="variants"></div>
+  </section>
+
+  <section class="step" id="step-gaps" hidden>
+    <h2><span class="n">3</span>Fill in the gaps</h2>
+    <div id="gaps" style="display:grid;gap:16px"></div>
+  </section>
+
+  <section class="step" id="step-report" hidden>
+    <h2><span class="n">4</span>Conversion notes</h2>
+    <ul class="report" id="report"></ul>
+  </section>
+
+  <section class="step" id="step-out" hidden>
+    <h2><span class="n">5</span>Download and import</h2>
+    <div class="out">
+      <button id="dl-creation">Download level-1 character</button>
+      <button id="dl-plan">Download level plan</button>
+      <span class="note" id="dl-status"></span>
+    </div>
+    <ol class="howto">
+      <li>In Foundry, make a new character at <b>level 1 with no class</b>, open it, and click <b>Create Character</b>.</li>
+      <li>In the wizard, click <b>Import</b> and pick the <b>…-creation-plan.json</b> file. Step through it, fix anything flagged above, then apply.</li>
+      <li>Click <b>Plan Levels</b> on the sheet, click <b>Import</b>, and pick the <b>…-level-plan.json</b> file.</li>
+      <li>Level up as normal. Leveler offers to apply each planned level when it's reached.</li>
+    </ol>
+  </section>
+
+  <section class="step" id="step-bookmark">
+    <h2><span class="n">+</span>The Pathbuilder bookmark</h2>
+    <p class="note" style="max-width:66ch">One click in Pathbuilder gathers everything this page needs: the character's JSON export plus the skill picks the export leaves out, read straight from Pathbuilder's level list. Then it opens this page with the character already loaded.</p>
+    <div class="out">
+      <a class="btn" id="bm-link" href="#" title="Drag me to your bookmarks bar">Pathbuilder → Leveler</a>
+      <button class="ghost" id="bm-copy" type="button">Copy bookmark code</button>
+      <span class="note" id="bm-status"></span>
+    </div>
+    <ol class="howto">
+      <li><b>Add the bookmark:</b> drag the red button to your bookmarks bar. If dragging doesn't work, click <b>Copy bookmark code</b>, then right-click your bookmarks bar → <b>Add page…</b>, name it, and paste the code into the URL box.</li>
+      <li>In Pathbuilder 2e, open the character and click the bookmark. It runs Pathbuilder's own Export JSON, then opens each skill slot in the level list to read your pick and closes it again. It doesn't change the character.</li>
+      <li>When it's done, click <b>Open in converter</b> in the box it shows. This page opens with the character loaded. The box also has <b>Save file</b> if you'd rather drop the file in step 1 yourself.</li>
+    </ol>
+    <textarea id="bm-code" readonly hidden></textarea>
+  </section>
+</div>
+
+<script type="module">
+import { analyze, build, checkSkills, autoSet, answersFromPicks, fullListSides, CONSTANTS } from './convert.js';
+const { SKILLS, RANK_NAMES } = CONSTANTS;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); for (const k of kids) if (k != null) e.append(k); return e; };
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// Deities from the builds in section 17 of Tarondor's Guide to the Pathfinder 2e (Remastered) Cleric
+const POPULAR_DEITIES = ['Abadar', 'Apsu', 'Asmodeus', 'Calistria', 'Cayden Cailean', 'Dahak', 'Desna', 'Erastil', 'Gorum', 'Gozreh', 'Iomedae', 'Irori', 'Lamashtu', 'Mazludeh', 'Narakaas', 'Nethys', 'Norgorber', 'Pharasma', 'Ragathiel', 'Rovagug', 'Sarenrae', 'Shelyn', "Sorrow's Sword", 'Torag', 'Urgathoa', 'Zon-Kuthon'];
+
+let picksNotes = [];
+let index = null, state = null, answers = null, output = null, sampleText = null, picksLoaded = false, pendingPicks = null;
+
+$('choose').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async (e) => { for (const f of sortFiles(e.target.files)) load(await f.text(), `Loaded ${f.name}`); });
+const drop = $('drop');
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', async (e) => {
+  e.preventDefault(); drop.classList.remove('over');
+  for (const f of sortFiles(e.dataTransfer.files)) load(await f.text(), `Loaded ${f.name}`);
+});
+
+// Pathbuilder export first, picks file second, whatever order they were dropped in
+function sortFiles(list) { return [...(list ?? [])].sort((a, b) => /picks/i.test(a.name) - /picks/i.test(b.name)); }
+
+function load(text, label) {
+  $('load-error').hidden = true;
+  let json;
+  try { json = JSON.parse(text); } catch { json = null; }
+  if (json?.format === 'pathbuilder-picks') {
+    if (!state) { pendingPicks = json; $('loaded-name').textContent = 'Picks file loaded. Now add the Pathbuilder export for the same character.'; return; }
+    return applyPicks(json);
+  }
+  try {
+    if (!json) throw new SyntaxError('bad json');
+    state = analyze(json, index);
+  } catch (e) {
+    $('load-error').textContent = e instanceof SyntaxError ? "That file isn't valid JSON. Export it again from Pathbuilder with Export JSON." : e.message;
+    $('load-error').hidden = false;
+    return;
+  }
+  $('loaded-name').textContent = label;
+  answers = structuredClone(state.defaults);
+  picksLoaded = false;
+  picksNotes = [];
+  renderWho(); renderGaps(); refresh();
+  // files from the bookmark carry the skill picks inside the export
+  if (json.levelerPicks) applyPicks(json.levelerPicks, true);
+  else if (pendingPicks) { const p = pendingPicks; pendingPicks = null; applyPicks(p); }
+}
+
+function applyPicks(file, bundled = false) {
+  let res;
+  try { res = answersFromPicks(state, file); } catch (e) { $('load-error').textContent = e.message; $('load-error').hidden = false; return; }
+  const pbName = String(state.pb.name ?? '').trim().toLowerCase();
+  const fileName = String(file.name ?? '').trim().toLowerCase();
+  const mismatch = pbName && fileName && pbName !== fileName && !/unknown adventurer/.test(pbName);
+  answers.level1Skills = res.answers.level1Skills;
+  answers.slots = res.answers.slots;
+  if (res.answers.deitySkill) answers.deitySkill = res.answers.deitySkill;
+  picksLoaded = true;
+  picksNotes = [...res.notes, ...(mismatch ? [`The picks file is for "${file.name}" but the Pathbuilder export is for "${state.pb.name}".`] : [])];
+  $('loaded-name').textContent = `${$('loaded-name').textContent} · ${bundled ? 'Includes your exact skill picks from the bookmark.' : 'Exact skill picks loaded from the bookmark file.'}`;
+  renderGaps(); refresh();
+}
+
+function renderWho() {
+  const pb = state.pb;
+  const fields = [
+    ['Name', pb.name], ['Class', `${state.cls.name}${state.dual ? ` / ${state.dual.cls.name}` : ''} ${state.buildLevel}`], ['Ancestry', [pb.ancestry, pb.heritage].filter(Boolean).join(' · ')],
+    ['Background', pb.background], ['Key attribute', [pb.keyability, state.dual ? (pb.abilities?.breakdown?.classBoosts ?? [])[1] : null].filter(Boolean).map((x) => String(x).toUpperCase()).join(' / ')],
+    ['Deity', pb.deity && !/not set/i.test(pb.deity) ? pb.deity : '—'],
+  ];
+  $('who').replaceChildren(...fields.map(([k, v]) => el('div', {}, el('span', { className: 'label', textContent: k }), el('b', { textContent: v || '—' }))));
+  const v = state.variants;
+  const chips = [v.freeArchetype && 'Free Archetype', v.ancestralParagon && 'Ancestral Paragon', v.gradualBoosts && 'Gradual Ability Boosts'].filter(Boolean);
+  $('variants').replaceChildren(...(chips.length ? chips.map((c) => el('span', { className: 'chip', textContent: c })) : [el('span', { className: 'chip ok', textContent: 'No variant rules' })]));
+  $('step-who').hidden = false;
+}
+
+function question(title, text, ...body) {
+  return el('div', { className: 'q' }, el('h3', { textContent: title }), text ? el('p', { textContent: text }) : null, ...body);
+}
+
+function select(id, options, value, onChange, placeholder = 'Choose…') {
+  const s = el('select', { id });
+  s.append(el('option', { value: '', textContent: placeholder }));
+  for (const [v, t] of options) s.append(el('option', { value: v, textContent: t, selected: v === value }));
+  s.addEventListener('change', () => { onChange(s.value || null); refresh(); });
+  return s;
+}
+
+function renderGaps() {
+  const box = $('gaps'); box.replaceChildren();
+  const q = state.questions;
+
+  const subclassQuestion = (c, options, key, missing) => {
+    const found = !missing;
+    box.append(question(state.dual ? `${c.name} subclass` : (found ? 'Subclass' : 'Which subclass?'),
+      found ? 'Found in the Pathbuilder file. Change it if this is wrong.' : `Pathbuilder doesn't name your ${c.name} subclass clearly.`,
+      select(key, options.map((o) => [o.uuid, o.name]).sort((x, y) => x[1].localeCompare(y[1])), answers[key], (v) => { answers[key] = v; })));
+  };
+  if (state.subclassOptions.length) subclassQuestion(state.cls, state.subclassOptions, 'subclassUuid', q.includes('subclass'));
+  if (state.dual?.subclassOptions.length) subclassQuestion(state.dual.cls, state.dual.subclassOptions, 'dualSubclassUuid', q.includes('dualSubclass'));
+
+  if (state.needsDeity) {
+    const current = index.deities.find((d) => d.uuid === answers.deityUuid);
+    const byName = new Map(index.deities.map((d) => [d.name.toLowerCase(), d]));
+    const popular = POPULAR_DEITIES.map((n) => byName.get(n.toLowerCase())).filter(Boolean);
+    const popularIds = new Set(popular.map((d) => d.uuid));
+    const rest = index.deities.filter((d) => !popularIds.has(d.uuid)).sort((a, b) => a.name.localeCompare(b.name));
+    const s = el('select', { id: 'deity' }, el('option', { value: '', textContent: 'Choose a deity…' }),
+      el('optgroup', { label: "Popular for clerics (Tarondor's guide builds)" }, ...popular.map((d) => el('option', { value: d.uuid, textContent: d.name, selected: d.uuid === answers.deityUuid }))),
+      el('optgroup', { label: 'All deities' }, ...rest.map((d) => el('option', { value: d.uuid, textContent: d.name, selected: d.uuid === answers.deityUuid }))));
+    s.addEventListener('change', () => {
+      const d = index.deities.find((x) => x.uuid === s.value);
+      answers.deityUuid = d?.uuid ?? null;
+      const fonts = (d?.font ?? []).map((f) => (/harm/i.test(f) ? 'harmful' : 'healing'));
+      if (fonts.length === 1) answers.divineFont = fonts[0];
+      const sanct = d?.sanctification?.what ?? [];
+      answers.sanctification = sanct.length === 1 ? sanct[0] : null;
+      renderGaps(); refresh();
+    });
+    box.append(question('Deity', current ? 'Found in the Pathbuilder file.' : "Pathbuilder's file doesn't name a deity Leveler recognizes. The first group lists the deities used in the builds of Tarondor's Cleric Guide; every other deity is in the second group.", s));
+  }
+
+  const deity = index.deities.find((d) => d.uuid === answers.deityUuid);
+  if (state.hasCleric && deity) {
+    const fonts = [...new Set((deity.font ?? []).map((f) => (/harm/i.test(f) ? 'harmful' : 'healing')))];
+    if (fonts.length > 1) box.append(question('Divine font', `${deity.name} allows either font.`, select('font', fonts.map((f) => [f, `${cap(f)} font`]), answers.divineFont, (v) => { answers.divineFont = v; })));
+  }
+  if (state.needsDeity && deity && (deity.sanctification?.what ?? []).length) {
+    const opts = deity.sanctification.what.map((s) => [s, cap(s)]);
+    box.append(question('Sanctification', deity.sanctification.modal === 'must' ? `${deity.name} requires one.` : `Optional for ${deity.name}.`,
+      select('sanct', opts, answers.sanctification, (v) => { answers.sanctification = v; }, 'None')));
+  }
+
+  if (state.apparitionSlots) box.append(renderApparitions());
+  for (const side of q.includes('fullList') ? fullListSides(state) : []) {
+    const { byLevel, total, tradition, key, cls: c } = side;
+    const l1 = byLevel[1] ?? [];
+    const later = Object.entries(byLevel).filter(([l]) => l !== '1').map(([l, list]) => `${list.length} at ${l}`).join(', ');
+    const cb = el('input', { type: 'checkbox', id: `full-list-${key}`, checked: answers[key] !== false });
+    const lab = el('label', { className: `pick${cb.checked ? ' on' : ''}`, style: 'max-width:420px' }, cb, el('span', { textContent: `Add every common ${tradition} spell` }));
+    cb.addEventListener('change', () => { answers[key] = cb.checked; lab.classList.toggle('on', cb.checked); refresh(); });
+    box.append(question(state.dual ? `${c.name} spell list` : 'Spell list', `${/^[AEIOU]/i.test(c.name) ? 'An' : 'A'} ${c.name} can prepare any common ${tradition} spell, so Leveler needs them on the sheet to prepare them. This adds all ${total}: ${l1.length} cantrips and rank-1 spells at level 1, then each new rank when you can first cast it (${later}).`, lab));
+  }
+
+  box.append(renderSkills());
+  $('step-gaps').hidden = false;
+}
+
+function renderApparitions() {
+  const n = state.apparitionSlots;
+  const wrap = el('div', { className: 'grid-pick', id: 'apps' });
+  const draw = () => {
+    wrap.replaceChildren(...index.apparitions.slice().sort((a, b) => a.name.localeCompare(b.name)).map((a) => {
+      const on = answers.apparitions.includes(a.uuid);
+      const order = answers.apparitions.indexOf(a.uuid);
+      const cb = el('input', { type: 'checkbox', checked: on, id: `app-${a.slug}` });
+      cb.addEventListener('change', () => {
+        if (cb.checked) { if (answers.apparitions.length < n) answers.apparitions.push(a.uuid); }
+        else answers.apparitions = answers.apparitions.filter((u) => u !== a.uuid);
+        if (!answers.apparitions.slice(0, 2).includes(answers.primaryApparition)) answers.primaryApparition = answers.apparitions[0] ?? null;
+        draw(); drawPrimary(); refresh();
+      });
+      const tag = on ? (order < 2 ? 'level 1' : order === 2 ? 'level 7' : 'level 15') : '';
+      return el('label', { className: `pick${on ? ' on' : ''}` }, cb, el('span', { textContent: a.name }), tag ? el('small', { textContent: tag }) : null);
+    }));
+  };
+  const primary = el('div', { className: 'chips', id: 'primary' });
+  const drawPrimary = () => {
+    const firstTwo = answers.apparitions.slice(0, 2).map((u) => index.apparitions.find((a) => a.uuid === u)).filter(Boolean);
+    primary.replaceChildren(el('span', { className: 'label', textContent: 'Primary:' }), ...firstTwo.map((a) => {
+      const b = el('button', { className: answers.primaryApparition === a.uuid ? '' : 'ghost', textContent: a.name, type: 'button' });
+      b.addEventListener('click', () => { answers.primaryApparition = a.uuid; drawPrimary(); refresh(); });
+      return b;
+    }));
+  };
+  draw(); drawPrimary();
+  const extra = n > 2 ? ` Tick them in the order you gained them: the first two at level 1${n > 2 ? ', the third at 7' : ''}${n > 3 ? ', the fourth at 15' : ''}.` : '';
+  return question(`Apparitions (pick ${n})`, `Pathbuilder only says "Primary Apparition" and "Second Apparition".${extra}`, wrap, primary);
+}
+
+function skillLabel(slug) {
+  if (!slug) return '';
+  if (slug.endsWith('-lore')) return slug.replace(/-lore$/, '').split('-').map(cap).join(' ') + ' Lore';
+  return cap(slug);
+}
+
+function skillOptions(options) {
+  const base = options === 'any' ? SKILLS : options;
+  const lores = options === 'any' ? state.pbLores : [];
+  return [...base, ...lores].map((k) => [k, skillLabel(k)]);
+}
+
+function renderSkills() {
+  const box = el('div', { id: 'skills-box', style: 'display:grid;gap:16px' });
+  const intro = picksLoaded
+    ? 'Filled from your Pathbuilder bookmark file, so these are your exact picks. The table below still checks them against Pathbuilder.'
+    : "Pathbuilder's export only saves final ranks, so these picks are a guess that reaches them. Change any that are wrong, or use the Pathbuilder bookmark (see the end of the page) to fill them exactly.";
+  const q = question('Skills', intro, box);
+  q.id = 'q-skills';
+  drawSkillTimeline(box);
+  return q;
+}
+
+function drawSkillTimeline(box = $('skills-box')) {
+  if (!box) return;
+  const run = checkSkills(state, answers);
+  const auto = autoSet(state, answers);
+  box.replaceChildren();
+
+  // ---- level 1
+  const l1 = el('div', { className: 'lv' });
+  const count = el('span', { className: `chip ${answers.level1Skills.length === state.freeSkillCount ? 'ok' : 'warn'}`, textContent: `${answers.level1Skills.length} of ${state.freeSkillCount} picked` });
+  const grid = el('div', { className: 'grid-pick' }, ...SKILLS.map((sk) => {
+    if (auto.has(sk)) return el('label', { className: 'pick auto' }, el('input', { type: 'checkbox', checked: true, disabled: true }), el('span', { textContent: cap(sk) }), el('small', { textContent: sk === (answers.deitySkill ?? state.deitySkill) ? 'deity' : 'automatic' }));
+    const on = answers.level1Skills.includes(sk);
+    const cb = el('input', { type: 'checkbox', checked: on, id: `l1-${sk}` });
+    cb.addEventListener('change', () => {
+      answers.level1Skills = cb.checked ? [...answers.level1Skills, sk] : answers.level1Skills.filter((x) => x !== sk);
+      refresh();
+    });
+    return el('label', { className: `pick${on ? ' on' : ''}` }, cb, el('span', { textContent: cap(sk) }));
+  }));
+  l1.append(el('div', { className: 'lv-head' }, el('span', { className: 'lv-n', textContent: 'Level 1' }), el('span', { className: 'label', textContent: 'Trained skills' }), count), grid);
+  if (state.needsDeity) {
+    l1.append(el('label', { className: 'slot' }, el('span', { className: 'slot-src', textContent: "Deity's skill" }),
+      select('deity-skill', SKILLS.map((k) => [k, cap(k)]), answers.deitySkill ?? state.deitySkill, (v) => { answers.deitySkill = v; }, '— none —')));
+  }
+  for (const ev of state.timeline.filter((e) => e.level <= 1 && e.type === 'slot')) l1.append(slotRow(ev));
+  if (state.l1LangCount || state.pbLangs.length) l1.append(langRow(1, state.l1LangCount));
+  box.append(l1);
+
+  // ---- later levels
+  const levels = [...new Set([...state.timeline.filter((e) => e.level > 1).map((e) => e.level)])].sort((a, b) => a - b);
+  for (const lv of levels) {
+    const row = el('div', { className: 'lv' }, el('div', { className: 'lv-head' }, el('span', { className: 'lv-n', textContent: `Level ${lv}` })));
+    for (const ev of state.timeline.filter((e) => e.level === lv)) {
+      if (ev.type === 'fixed') {
+        row.append(el('div', { className: 'slot' }, el('span', { className: 'slot-src', textContent: ev.source }), el('span', { textContent: `Trains ${cap(ev.skill)} automatically` })));
+        const rep = run.replacements.find((r) => r.featKey === ev.featKey && r.skill === ev.skill);
+        if (rep) row.append(slotRow(rep));
+      } else row.append(slotRow(ev));
+    }
+    if (state.intGains[lv]) row.append(langRow(lv, state.intGains[lv]));
+    box.append(row);
+  }
+
+  // ---- check
+  const rows = SKILLS.filter((sk) => state.finalRanks[sk] > 0 || run.ranks[sk] > 0).map((sk) => {
+    const bad = run.ranks[sk] !== state.finalRanks[sk];
+    return el('tr', {}, el('td', { textContent: cap(sk) }), el('td', { textContent: RANK_NAMES[state.finalRanks[sk]] }), el('td', { className: bad ? 'bad' : '', textContent: RANK_NAMES[run.ranks[sk]] }));
+  });
+  const ok = !run.problems.length && !run.mismatches.length;
+  box.append(el('div', { style: 'display:grid;gap:10px' },
+    el('div', { className: `status ${ok ? 'ok' : 'bad'}`, textContent: ok ? 'Your picks reach every rank Pathbuilder shows.' : [...run.problems, run.mismatches.length ? `${run.mismatches.length} skill${run.mismatches.length > 1 ? 's end' : ' ends'} at a different rank than Pathbuilder.` : ''].filter(Boolean).join(' ') }),
+    el('div', { className: 'tablewrap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', { textContent: 'Skill' }), el('th', { textContent: 'Pathbuilder' }), el('th', { textContent: 'Your picks' }))), el('tbody', {}, ...rows)))));
+}
+
+function slotRow(ev) {
+  const title = ev.kind === 'inc' ? 'Skill increase' : ev.kind === 'int' ? 'Intelligence went up' : ev.source;
+  const what = ev.kind === 'inc' ? '' : ev.kind === 'int' ? 'New trained skill' : ev.kind === 'rep' ? ev.label : `Trains ${ev.label}`;
+  return el('label', { className: 'slot' }, el('span', { className: 'slot-src', textContent: title }), what ? el('span', { className: 'slot-what', textContent: what }) : null,
+    select(`slot-${ev.id}`, skillOptions(ev.options), answers.slots[ev.id] ?? null, (v) => { if (v) answers.slots[ev.id] = v; else delete answers.slots[ev.id]; }, '— none —'));
+}
+
+function langRow(lv, n) {
+  answers.languages ??= { level1: [], byLevel: {} };
+  const list = lv === 1 ? (answers.languages.level1 ??= []) : (answers.languages.byLevel[lv] ??= []);
+  const opts = state.pbLangs.map((l) => [l, l.split('-').map(cap).join(' ')]);
+  const wrap = el('div', { className: 'slot' }, el('span', { className: 'slot-src', textContent: lv === 1 ? `Languages (${n})` : 'New language' }));
+  for (let k = 0; k < Math.max(n, list.length); k++) {
+    wrap.append(select(`lang-${lv}-${k}`, opts, list[k] ?? null, (v) => { list[k] = v; }, '— none —'));
+  }
+  return wrap;
+}
+
+function refresh() {
+  drawSkillTimeline();
+  output = build(state, answers);
+  for (const t of picksNotes) output.report.push({ level: 'warn', text: t });
+  const tagFor = { error: 'err', warn: 'warn', info: '' };
+  const word = { error: 'Fix', warn: 'Check', info: 'Note' };
+  const order = { error: 0, warn: 1, info: 2 };
+  $('report').replaceChildren(...output.report.slice().sort((a, b) => order[a.level] - order[b.level]).map((r) =>
+    el('li', {}, el('span', { className: `chip ${tagFor[r.level]}`, textContent: word[r.level] }), el('span', { textContent: r.text }))));
+  $('step-report').hidden = false;
+  $('step-out').hidden = false;
+}
+
+const baseName = () => (state.pb.name && !/unknown adventurer/i.test(state.pb.name) ? state.pb.name : `${state.cls.name}-${state.buildLevel}`).replace(/[^\w-]+/g, '-');
+const files = () => [
+  [`${baseName()}-creation-plan.json`, JSON.stringify(output.creation, null, 2)],
+  [`${baseName()}-level-plan.json`, JSON.stringify(output.plan, null, 2)],
+];
+
+function save(i) {
+  const [name, text] = files()[i];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  $('dl-status').textContent = `Saved ${name} to your downloads.`;
+}
+$('dl-creation').addEventListener('click', () => save(0));
+fetch('./bookmarklet.txt').then((r) => r.text()).then((code) => {
+  $('bm-link').href = code;
+  $('bm-link').addEventListener('click', (e) => { e.preventDefault(); $('bm-status').textContent = 'Drag it to your bookmarks bar instead of clicking it here.'; });
+  $('bm-code').value = code;
+  $('bm-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(code); $('bm-status').textContent = 'Copied. Paste it as the URL of a new bookmark.'; }
+    catch { $('bm-code').hidden = false; $('bm-code').select(); $('bm-status').textContent = 'Copy the selected text below.'; }
+  });
+}).catch(() => { $('bm-status').textContent = 'The bookmark code failed to load. Reload the page.'; });
+$('dl-plan').addEventListener('click', () => save(1));
+// The Pathbuilder bookmark opens this page and hands over the character.
+const PATHBUILDER = 'https://pathbuilder2e.com';
+let handoffDone = false;
+window.addEventListener('message', (e) => {
+  if (e.origin !== PATHBUILDER || e.data?.type !== 'pb2l-character' || handoffDone) return;
+  handoffDone = true;
+  try { e.source?.postMessage({ type: 'pb2l-received' }, PATHBUILDER); } catch {}
+  const name = e.data.fileName || 'the Pathbuilder bookmark';
+  const run = () => load(JSON.stringify(e.data.data), `Loaded ${name} from the Pathbuilder bookmark`);
+  if (index) run(); else window.__pendingHandoff = run;
+});
+const askForHandoff = () => { if (!handoffDone && window.opener) { try { window.opener.postMessage({ type: 'pb2l-ready' }, PATHBUILDER); } catch {} } };
+if (window.opener) {
+  $('loaded-name').textContent = 'Waiting for the character from Pathbuilder…';
+  askForHandoff();
+  const timer = setInterval(() => { if (handoffDone) clearInterval(timer); else askForHandoff(); }, 400);
+  setTimeout(() => { clearInterval(timer); if (!handoffDone) $('loaded-name').textContent = "The character didn't arrive from Pathbuilder. Use Save file in the bookmark's box and drop the file here instead."; }, 15000);
+}
+
+// start last, so every function and constant above exists before anything loads
+try {
+  index = await fetch('./index.json').then((r) => r.json());
+  $('index-note').textContent = `Matched against the PF2e system ${index.systemVersion} compendium (${index.feats.length.toLocaleString()} feats, ${index.spells.length.toLocaleString()} spells).`;
+  if (window.__pendingHandoff) window.__pendingHandoff();
+} catch (e) {
+  $('index-note').textContent = 'The compendium list failed to load. Reload the page to try again.';
+}
+
+</script>
+
+</body></html>
