@@ -125,7 +125,7 @@ function classifyFeats(pb, L, cls, ancestry, dualCls = null) {
     else { note('warn', `${name}: unknown slot "${slotLabel || type}", skipped.`); return; }
     const feat = pickFeat(L, name, { category: key === 'paragon' ? 'ancestry' : category, traits: [key === 'dual' ? dualCls.slug : cls.slug, ancestry?.slug] });
     if (!feat) { note('error', `${name} (level ${level}, ${slotLabel || type}) wasn't found in the compendium. Add it by hand.`); return; }
-    if (choice && !feat.sg) note('info', `${feat.name}: Pathbuilder choice "${choice}" — PF2e will ask for it when the feat is applied.`);
+    if (choice && !feat.sg && !(feat.skillChoiceFlag && skillSlugFromName(choice))) note('info', `${feat.name}: Pathbuilder choice "${choice}" — PF2e will ask for it when the feat is applied.`);
     picks.push({ key: `${Number(level) || 1}:${idx}`, key0: key, level: Number(level) || 1, feat, choice, slotLabel, childFeats: {} });
   });
 
@@ -239,7 +239,11 @@ export function analyze(input, index) {
   const intFlaws = (bd.ancestryFlaws ?? []).filter((a) => attrSlug(a) === 'int').length;
   const intModL1 = intBoosts - intFlaws;
   // dual class: the better of the two classes' extra skills
-  const freeSkillCount = Math.max(0, Math.max(cls.additionalSkills ?? 0, dualCls?.additionalSkills ?? 0) + intModL1);
+  // a background skill your class (or subclass, or deity) also trains gives one more pick, as in Leveler
+  const classAuto = [...(cls.trainedSkills ?? []), ...(dualCls?.trainedSkills ?? []), ...(subclass?.grantedSkills ?? []), ...(dualSubclass?.grantedSkills ?? [])];
+  const backgroundSkills = (background?.trainedSkills ?? []).filter((s) => SKILLS.includes(s));
+  const freeSkillBase = Math.max(0, Math.max(cls.additionalSkills ?? 0, dualCls?.additionalSkills ?? 0) + intModL1);
+  const freeSkillCount = freeSkillBase + backgroundSkills.filter((s) => classAuto.includes(s) || s === deitySkill).length;
 
   // Intelligence gains after level 1 (each +1 modifier = one new trained skill and one language)
   const intGains = {};
@@ -255,7 +259,10 @@ export function analyze(input, index) {
   // dual class: a skill increase at every level either class gets one
   const increaseLevels = [...new Set([...(classDef?.skillIncreaseSchedule ?? []), ...(dualClassDef?.skillIncreaseSchedule ?? [])])]
     .filter((l) => l <= buildLevel).sort((x, y) => x - y);
-  const timeline = buildSkillTimeline({ featPicks: featInfo.picks, intGains, increaseLevels, buildLevel });
+  const classSlugs = [cls.slug, dualCls?.slug].filter(Boolean);
+  const featureGrants = specials.map((n) => index.features?.[String(n).toLowerCase()]).filter((g) => g && g.level > 1
+    && (!g.traits.length || g.traits.some((t) => classSlugs.includes(t))));
+  const timeline = buildSkillTimeline({ featPicks: featInfo.picks, intGains, increaseLevels, buildLevel, featureGrants });
 
   // languages: level 1 gets ancestry extras + Int; the rest arrive with Int gains
   const grantedLangs = new Set(ancestry?.languages ?? []);
@@ -265,7 +272,7 @@ export function analyze(input, index) {
   let li = l1LangCount;
   for (const [lv, n] of Object.entries(intGains)) { langDefaults.byLevel[lv] = pbLangs.slice(li, li + n); li += n; }
 
-  const skillState = { finalRanks, autoTrained: [...autoTrained], deitySkill, freeSkillCount, timeline };
+  const skillState = { finalRanks, autoTrained: [...autoTrained], deitySkill, freeSkillCount, timeline, freeSkillBase, backgroundSkills, classAuto };
   const skillProposal = proposeSkills(skillState);
   const proposalCheck = checkSkills(skillState, skillProposal);
   void proposalCheck;
@@ -296,7 +303,7 @@ export function analyze(input, index) {
 
   return {
     pb, index, L, notes, buildLevel, cls, classDef, ancestry, heritage, background,
-    specials, variants, finalRanks, autoTrained: [...autoTrained], deitySkill, freeSkillCount, increaseLevels,
+    specials, variants, finalRanks, autoTrained: [...autoTrained], deitySkill, freeSkillCount, freeSkillBase, backgroundSkills, classAuto, increaseLevels,
     pbLores: (pb.lores ?? []).map((l) => loreSlug(l[0])),
     timeline, intGains, pbLangs, l1LangCount, featPicks: featInfo.picks,
     subclassOptions, needsDeity, apparitionSlots, questions, hasCleric,
@@ -327,16 +334,27 @@ export function analyze(input, index) {
 //   fixed : a feat trains a named skill (if already trained, the feat gives a free pick instead)
 //   slot  : one choice — kind 'feat' (options list or 'any'), 'int' (any), 'inc' (skill increase)
 
-export function buildSkillTimeline({ featPicks, intGains, increaseLevels, buildLevel }) {
+export function buildSkillTimeline({ featPicks, intGains, increaseLevels, buildLevel, featureGrants = [] }) {
   const events = [];
   for (const p of featPicks) {
     const sg = p.feat.sg;
     if (!sg || p.level > buildLevel) continue;
-    for (const skill of sg.f ?? []) events.push({ type: 'fixed', id: `fx:${p.key}:${skill}`, level: p.level, skill, toRank: sg.r?.[skill] ?? 1, upgrade: (sg.u ?? []).includes(skill), source: p.feat.name, featKey: p.key });
+    for (const skill of sg.f ?? []) {
+      events.push({ type: 'fixed', id: `fx:${p.key}:${skill}`, level: p.level, skill, toRank: sg.r?.[skill] ?? 1, upgrade: (sg.u ?? []).includes(skill), source: p.feat.name, featKey: p.key });
+      // ranks that rise on their own later (Acrobat Dedication: master at 7, legendary at 15); PF2e applies these itself
+      for (const [lv, rank] of sg.steps?.[skill] ?? []) {
+        if (lv > p.level && lv <= buildLevel) events.push({ type: 'fixed', id: `fx:${p.key}:${skill}:${lv}`, level: lv, skill, toRank: rank, source: p.feat.name, featKey: p.key, auto: true });
+      }
+    }
     (sg.c ?? []).forEach((c, n) => events.push({
       type: 'slot', kind: 'feat', id: `ft:${p.key}:${n}`, level: p.level, options: c.o, flag: c.flag, values: c.v ?? {},
       source: p.feat.name, label: c.label ?? (Array.isArray(c.o) ? c.o.map(cap).join(' or ') : 'a skill of your choice'), featKey: p.key,
     }));
+  }
+  // class features that train a named skill (Exemplar epithets...); if it's already trained you pick another
+  for (const g of featureGrants) {
+    if (g.level > buildLevel) continue;
+    for (const [skill, rank] of Object.entries(g.skills)) events.push({ type: 'fixed', id: `fx:cf-${sluggify(g.name)}:${skill}`, level: g.level, skill, toRank: rank, source: g.name, featKey: null, feature: true });
   }
   for (const [lv, n] of Object.entries(intGains)) {
     for (let k = 0; k < n; k++) events.push({ type: 'slot', kind: 'int', id: `int:${lv}:${k}`, level: Number(lv), options: 'any', source: 'Intelligence increase', label: 'a new trained skill' });
@@ -362,7 +380,8 @@ export function checkSkills(st, answers) {
     if (ranks[s] >= 1) problems.push(`Level 1: ${cap(s)} is already trained, so picking it wastes a pick.`);
     ranks[s] = Math.max(ranks[s], 1);
   }
-  if (level1.length > st.freeSkillCount) problems.push(`You picked ${level1.length} level-1 skills; the build allows ${st.freeSkillCount}.`);
+  const allowed = freeSkillsFor(st, answers);
+  if (level1.length > allowed) problems.push(`You picked ${level1.length} level-1 skills; the build allows ${allowed}.`);
   const results = {};
   const replacements = [];
   for (const ev of st.timeline) {
@@ -398,6 +417,12 @@ export function checkSkills(st, answers) {
 
 function skillLabelText(slug) { return slug.endsWith('-lore') ? slug.replace(/-lore$/, '').split('-').map(cap).join(' ') + ' Lore' : cap(slug); }
 
+export function freeSkillsFor(st, answers = {}) {
+  if (st.freeSkillBase == null) return st.freeSkillCount;
+  const deity = answers.deitySkill ?? st.deitySkill;
+  return st.freeSkillBase + (st.backgroundSkills ?? []).filter((s) => (st.classAuto ?? []).includes(s) || s === deity).length;
+}
+
 export function autoSet(st, answers = {}) {
   const set = new Set(st.autoTrained);
   const deity = answers.deitySkill ?? st.deitySkill;
@@ -426,28 +451,39 @@ function trainOne(skill, ranks, level, problems, where) {
 }
 
 // Turns a file from the Pathbuilder bookmark (exact per-level picks) into answers.
+// Pathbuilder shows a "Skill Training" slot for every grant, including fixed ones (Bouncy Goblin's
+// Acrobatics), so a pick that matches a fixed grant at that level is that grant, not a free pick.
+// Picks Pathbuilder doesn't show a slot for (a background skill your class also trains, an Exemplar
+// epithet's skill you already had) are filled afterwards from the skills Pathbuilder ends with.
 export function answersFromPicks(st, file) {
   const notes = [];
   const out = { level1Skills: [], slots: {} };
   if (file?.format !== 'pathbuilder-picks') throw new Error("That file isn't from the Pathbuilder bookmark.");
   const taken = new Set();
   const free = (pred) => st.timeline.find((e) => e.type === 'slot' && !taken.has(e.id) && pred(e));
-  const fixedAt = (lv) => st.timeline.filter((e) => e.type === 'fixed' && e.level === lv);
+  const fixedAt = (lv) => st.timeline.filter((e) => e.type === 'fixed' && !e.auto && (lv <= 1 ? e.level <= 1 : e.level === lv) && (e.toRank ?? 1) <= 1);
+  const auto = autoSet(st, {});
+  const allowed = freeSkillsFor(st, {});
+  const deferred = [];
   for (const slot of file.slots ?? []) {
     const picks = (slot.picks ?? []).map((p) => ({ ...p, slug: skillSlugFromName(p.skill) }));
     for (const p of picks) {
       if (!p.slug) { notes.push(`Level ${slot.level}: "${p.skill}" isn't a skill the converter knows; skipped.`); continue; }
       const kind = /increase/i.test(slot.slot) ? 'inc' : /intelligence/i.test(slot.slot) ? 'int' : /deity/i.test(slot.slot) ? 'deity' : 'train';
       if (kind === 'deity') { out.deitySkill = p.slug; continue; }
+      if (kind === 'train') {
+        // the fixed grant itself
+        const own = fixedAt(slot.level).find((f) => f.skill === p.slug && !taken.has(f.id));
+        if (own) { taken.add(own.id); continue; }
+      }
       let ev = null;
       if (kind === 'inc') ev = free((e) => e.kind === 'inc' && e.level === slot.level);
       else if (kind === 'int') ev = free((e) => e.kind === 'int' && e.level === slot.level);
-      else if (slot.level <= 1) {
-        ev = free((e) => e.level <= 1 && e.kind === 'feat' && Array.isArray(e.options) && e.options.includes(p.slug));
-        if (!ev) { out.level1Skills.push(p.slug); continue; }
-      } else {
-        ev = free((e) => e.level === slot.level && e.kind === 'feat' && Array.isArray(e.options) && e.options.includes(p.slug))
-          ?? free((e) => e.level === slot.level && e.kind === 'feat' && e.options === 'any');
+      else {
+        const lvOk = (e) => (slot.level <= 1 ? e.level <= 1 : e.level === slot.level);
+        ev = free((e) => lvOk(e) && e.kind === 'feat' && Array.isArray(e.options) && e.options.includes(p.slug))
+          ?? (slot.level > 1 ? free((e) => lvOk(e) && e.kind === 'feat' && e.options === 'any') : null);
+        if (!ev && slot.level <= 1) { deferred.push(p.slug); continue; }
         if (!ev) {
           const fx = fixedAt(slot.level).find((f) => !taken.has(`rep:${f.id}`));
           if (fx) { taken.add(`rep:${fx.id}`); out.slots[`rep:${fx.id}`] = p.slug; continue; }
@@ -458,7 +494,35 @@ export function answersFromPicks(st, file) {
       out.slots[ev.id] = p.slug;
     }
   }
+  // level-1 free picks first, then the "pick another" slot of a level-1 grant you already had
+  for (const sk of deferred) {
+    if (out.level1Skills.length < allowed) { out.level1Skills.push(sk); continue; }
+    const fx = fixedAt(1).find((f) => auto.has(f.skill) && !taken.has(`rep:${f.id}`));
+    if (fx) { taken.add(`rep:${fx.id}`); out.slots[`rep:${fx.id}`] = sk; } else out.level1Skills.push(sk);
+  }
+  fillGaps(st, out, notes);
   return { answers: out, notes };
+}
+
+// Fills training slots the picks left empty with skills Pathbuilder shows as trained but nothing trains yet.
+function fillGaps(st, out, notes) {
+  for (let pass = 0; pass < 4; pass++) {
+    const run = checkSkills(st, out);
+    const missing = SKILLS.filter((s) => st.finalRanks[s] >= 1 && run.ranks[s] === 0);
+    if (!missing.length) return;
+    const allowed = freeSkillsFor(st, out);
+    if (out.level1Skills.length < allowed) {
+      const sk = missing[0];
+      out.level1Skills.push(sk);
+      notes.push(`Level 1: Pathbuilder doesn't show where ${cap(sk)} was picked (probably a background skill your class also trains); added it to your level-1 skills.`);
+      continue;
+    }
+    const open = [...st.timeline.filter((e) => e.type === 'slot' && e.kind !== 'inc'), ...run.replacements]
+      .find((e) => !out.slots[e.id] && (e.options === 'any' || (Array.isArray(e.options) && e.options.includes(missing[0]))));
+    if (!open) return;
+    out.slots[open.id] = missing[0];
+    notes.push(`Level ${open.level}: Pathbuilder doesn't show the pick for ${open.source}; used ${cap(missing[0])}, the trained skill left over.`);
+  }
 }
 
 // Greedy guess: train skills Pathbuilder shows as trained, raise the rest with increases.
@@ -472,12 +536,18 @@ export function proposeSkills(st) {
 
   // level-1 feat choices and fixed grants come before free picks
   const l1 = st.timeline.filter((e) => e.level <= 1);
-  for (const ev of l1) if (ev.type === 'fixed') ranks[ev.skill] = Math.max(ranks[ev.skill], ev.toRank ?? 1);
+  for (const ev of l1) {
+    if (ev.type !== 'fixed') continue;
+    if (ranks[ev.skill] >= 1 && (ev.toRank ?? 1) <= 1) {
+      const pick = byNeed(SKILLS)[0] ?? null;
+      if (pick) { slots[`rep:${ev.id}`] = pick; ranks[pick] = 1; }
+    } else ranks[ev.skill] = Math.max(ranks[ev.skill], ev.toRank ?? 1);
+  }
   for (const ev of l1.filter((e) => e.type === 'slot')) {
     const pick = byNeed(ev.options === 'any' ? SKILLS : ev.options)[0] ?? null;
     if (pick) { slots[ev.id] = pick; ranks[pick] = 1; }
   }
-  const level1Skills = byNeed(SKILLS).slice(0, st.freeSkillCount);
+  const level1Skills = byNeed(SKILLS).slice(0, freeSkillsFor(st, {}));
   for (const s of level1Skills) ranks[s] = 1;
 
   const later = st.timeline.filter((e) => e.level > 1);
@@ -657,6 +727,9 @@ export function build(state, answers = {}) {
     featCount++;
     // flagged choices (e.g. Rogue Dedication's Stealth/Thievery) are stored on the feat so PF2e applies them
     const choices = { ...(p.childFeats ?? {}) };
+    // a feat that just picks a skill (Assurance): Pathbuilder's choice goes straight on the feat
+    const pickedSkill = feat.skillChoiceFlag && p.choice ? skillSlugFromName(p.choice) : null;
+    if (pickedSkill && !pickedSkill.endsWith('-lore')) choices[feat.skillChoiceFlag] = pickedSkill;
     const extraTraining = [];
     for (const ev of state.timeline.filter((e) => e.featKey === p.key && e.type === 'slot')) {
       const r = res[ev.id];
@@ -705,6 +778,13 @@ export function build(state, answers = {}) {
     const l = Number(k);
     if (l < 2 || l > 20) continue;
     lvl(l).abilityBoosts = list.map(attrSlug);
+  }
+  for (const rep of skillRun.replacements.filter((e) => e.feature)) {
+    const r = res[rep.id];
+    if (!r) continue;
+    if (rep.level >= 2 && rep.level <= 20) (lvl(rep.level).customSkillIncreases ??= []).push({ skill: r.skill, toRank: 1 });
+    else if (!creation.skills.includes(r.skill)) creation.skills.push(r.skill);
+    note('info', `${rep.source} (level ${rep.level}): ${cap(rep.skill)} was already trained, so it trains ${skillLabelText(r.skill)} instead; planned as an extra skill at that level.`);
   }
   for (const ev of state.timeline) {
     const r = res[ev.id];

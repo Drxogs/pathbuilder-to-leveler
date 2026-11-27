@@ -37,6 +37,7 @@ A plain Pathbuilder JSON export also works (drop it in step 1), but without the 
 | `convert.js` | The conversion logic (no browser code; also runs in Node) |
 | `index.json` | PF2e compendium data the converter matches names against, built from the PF2e system's packs |
 | `bookmarklet-src.js` | The bookmark's source |
+| `add-skill-rules.mjs` | Adds skill rules to `index.json` that change with level, class-feature skill grants, and skill-only choices like Assurance (`node add-skill-rules.mjs <pf2e packs> index.json`) |
 | `bookmarklet.txt` | The bookmark as a `javascript:` link, built with `node build-bookmarklet.mjs` |
 
 The bookmark reads Pathbuilder's screens, so a Pathbuilder redesign can break it until it's updated.

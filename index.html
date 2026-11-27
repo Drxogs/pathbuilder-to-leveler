@@ -183,7 +183,7 @@ textarea { width: 100%; min-height: 140px; font: .78rem var(--font-mono); color:
 </div>
 
 <script type="module">
-import { analyze, build, checkSkills, autoSet, answersFromPicks, fullListSides, CONSTANTS } from './convert.js';
+import { analyze, build, checkSkills, autoSet, freeSkillsFor, answersFromPicks, fullListSides, CONSTANTS } from './convert.js';
 const { SKILLS, RANK_NAMES } = CONSTANTS;
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); for (const k of kids) if (k != null) e.append(k); return e; };
@@ -389,6 +389,15 @@ function renderSkills() {
   return q;
 }
 
+// a feat or class feature that trains or raises a named skill, plus its "pick another" slot when that skill was already trained
+function fixedRows(ev, run) {
+  const text = ev.toRank >= 2 ? `Raises ${cap(ev.skill)} to ${RANK_NAMES[ev.toRank]} automatically` : `Trains ${cap(ev.skill)} automatically`;
+  const rows = [el('div', { className: 'slot' }, el('span', { className: 'slot-src', textContent: ev.source }), el('span', { textContent: text }))];
+  const rep = run.replacements.find((r) => r.id === `rep:${ev.id}`);
+  if (rep) rows.push(slotRow(rep));
+  return rows;
+}
+
 function drawSkillTimeline(box = $('skills-box')) {
   if (!box) return;
   const run = checkSkills(state, answers);
@@ -397,7 +406,8 @@ function drawSkillTimeline(box = $('skills-box')) {
 
   // ---- level 1
   const l1 = el('div', { className: 'lv' });
-  const count = el('span', { className: `chip ${answers.level1Skills.length === state.freeSkillCount ? 'ok' : 'warn'}`, textContent: `${answers.level1Skills.length} of ${state.freeSkillCount} picked` });
+  const allowed = freeSkillsFor(state, answers);
+  const count = el('span', { className: `chip ${answers.level1Skills.length === allowed ? 'ok' : 'warn'}`, textContent: `${answers.level1Skills.length} of ${allowed} picked` });
   const grid = el('div', { className: 'grid-pick' }, ...SKILLS.map((sk) => {
     if (auto.has(sk)) return el('label', { className: 'pick auto' }, el('input', { type: 'checkbox', checked: true, disabled: true }), el('span', { textContent: cap(sk) }), el('small', { textContent: sk === (answers.deitySkill ?? state.deitySkill) ? 'deity' : 'automatic' }));
     const on = answers.level1Skills.includes(sk);
@@ -413,7 +423,10 @@ function drawSkillTimeline(box = $('skills-box')) {
     l1.append(el('label', { className: 'slot' }, el('span', { className: 'slot-src', textContent: "Deity's skill" }),
       select('deity-skill', SKILLS.map((k) => [k, cap(k)]), answers.deitySkill ?? state.deitySkill, (v) => { answers.deitySkill = v; }, '— none —')));
   }
-  for (const ev of state.timeline.filter((e) => e.level <= 1 && e.type === 'slot')) l1.append(slotRow(ev));
+  for (const ev of state.timeline.filter((e) => e.level <= 1)) {
+    if (ev.type === 'fixed') fixedRows(ev, run).forEach((r) => l1.append(r));
+    else l1.append(slotRow(ev));
+  }
   if (state.l1LangCount || state.pbLangs.length) l1.append(langRow(1, state.l1LangCount));
   box.append(l1);
 
@@ -422,11 +435,8 @@ function drawSkillTimeline(box = $('skills-box')) {
   for (const lv of levels) {
     const row = el('div', { className: 'lv' }, el('div', { className: 'lv-head' }, el('span', { className: 'lv-n', textContent: `Level ${lv}` })));
     for (const ev of state.timeline.filter((e) => e.level === lv)) {
-      if (ev.type === 'fixed') {
-        row.append(el('div', { className: 'slot' }, el('span', { className: 'slot-src', textContent: ev.source }), el('span', { textContent: `Trains ${cap(ev.skill)} automatically` })));
-        const rep = run.replacements.find((r) => r.featKey === ev.featKey && r.skill === ev.skill);
-        if (rep) row.append(slotRow(rep));
-      } else row.append(slotRow(ev));
+      if (ev.type === 'fixed') fixedRows(ev, run).forEach((r) => row.append(r));
+      else row.append(slotRow(ev));
     }
     if (state.intGains[lv]) row.append(langRow(lv, state.intGains[lv]));
     box.append(row);
