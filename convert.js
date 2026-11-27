@@ -681,6 +681,14 @@ export function build(state, answers = {}) {
     h.sanctification = a.sanctification ?? null;
   }
 
+  // Exemplar ikons: the three Pathbuilder lists among the specials
+  const exemplarHandler = cls.slug === 'exemplar' ? handler : dual?.cls.slug === 'exemplar' ? dualHandler : null;
+  if (exemplarHandler) {
+    const picked = (index.ikons ?? []).filter((k) => state.specials.some((sp) => norm(sp) === norm(k.name))).slice(0, 3);
+    exemplarHandler.ikons = picked.map((k) => ({ uuid: k.uuid, name: k.name, img: k.img }));
+    if (picked.length < 3) note('warn', `Pick ${3 - picked.length} more ikon${picked.length === 2 ? '' : 's'} in the wizard (found ${picked.map((k) => k.name).join(', ') || 'none'} in Pathbuilder).`);
+  }
+
   // apparitions
   const animistHandler = cls.slug === 'animist' ? handler : dual?.cls.slug === 'animist' ? dualHandler : null;
   if (animistHandler) {

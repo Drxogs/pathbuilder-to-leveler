@@ -76,5 +76,13 @@ for (const file of walk(join(packs, 'class-features'))) {
   features[d.name.toLowerCase()] = { name: d.name, level: Number(d.system?.level?.value) || 1, traits: d.system?.traits?.value ?? [], skills };
 }
 idx.features = features;
+
+// Exemplar ikons (Pathbuilder lists the chosen three among the specials)
+idx.ikons = [];
+for (const file of walk(join(packs, 'class-features'))) {
+  const d = JSON.parse(readFileSync(file, 'utf8'));
+  if (!d?.system?.traits?.otherTags?.includes('exemplar-ikon')) continue;
+  idx.ikons.push({ uuid: `Compendium.pf2e.classfeatures.Item.${d._id}`, name: d.name, img: d.img });
+}
 writeFileSync(indexPath, JSON.stringify(idx));
-console.log(`stepped feat rules: ${stepped}; pick-only skill choices: ${dropped}; class features with skills: ${Object.keys(features).length}`);
+console.log(`stepped feat rules: ${stepped}; pick-only skill choices: ${dropped}; class features with skills: ${Object.keys(features).length}; ikons: ${idx.ikons.length}`);
