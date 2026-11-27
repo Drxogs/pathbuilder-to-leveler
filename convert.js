@@ -52,7 +52,7 @@ function makeLookups(index) {
     }
     return m;
   };
-  return {
+  const L = {
     ancestries: byName(index.ancestries),
     heritages: byName(index.heritages),
     backgrounds: byName(index.backgrounds),
@@ -62,9 +62,20 @@ function makeLookups(index) {
     deities: byName(index.deities),
     spellByUuid: new Map(index.spells.map((s) => [s.uuid, s])),
   };
+  // names Pathbuilder changes (Paizo's product identity, remaster renames, spellings), from Pathmuncher's lists
+  for (const k of ['ancestries', 'heritages', 'backgrounds', 'feats', 'deities']) L[k]._renames = index.renames?.feats ?? {};
+  L.spells._renames = index.renames?.spells ?? {};
+  return L;
 }
 
 function findIn(map, name) {
+  const hits = findName(map, name);
+  if (hits.length || !map._renames) return hits;
+  const renamed = map._renames[String(name ?? '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim()];
+  return renamed ? findName(map, renamed) : [];
+}
+
+function findName(map, name) {
   const k = norm(name);
   if (map.has(k)) return map.get(k);
   const stripped = k.replace(/\s*\((legacy|remaster)\)$/i, '');
